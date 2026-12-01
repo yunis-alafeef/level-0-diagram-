@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { DfdDiagram, DfdNode, Point, RoutedEdge } from '../types/dfd';
 import { getCanvasMetrics } from '../engine/verticalLayout';
+import { wrapLabelLines } from '../engine/edgeRouter';
 import { buildArrowheadPoints, buildEdgeSvgPath } from '../exporters/svgExporter';
 import { ZoomIn, ZoomOut, Maximize2, Move } from 'lucide-react';
 
@@ -56,8 +57,8 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
   >(null);
 
   const fontFamily = diagram.pageSettings.fontFamily || 'IBM Plex Sans Arabic';
-  const baseFontPx = Math.max(8, diagram.pageSettings.fontSizePt * 1.08);
-  const labelFontPx = Math.max(7.2, baseFontPx * 0.84);
+  const baseFontPx = Math.max(9.5, diagram.pageSettings.fontSizePt * 1.24);
+  const labelFontPx = Math.max(8.5, baseFontPx * 0.85);
 
   const clientToSvgCoords = (clientX: number, clientY: number): Point => {
     const svg = svgRef.current;
@@ -144,7 +145,7 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
     setDragState(null);
   };
 
-  const legendY = metrics.height - metrics.margin - 40;
+  const legendY = metrics.height - metrics.margin - 48;
   const legendW = metrics.usableRight - metrics.usableLeft;
 
   return (
@@ -164,7 +165,7 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
               <span aria-hidden="true" className="text-slate-300 hidden sm:inline">·</span>
               <span className="hidden sm:inline-flex items-center gap-1 text-teal-800 truncate">
                 <Move className="w-3.5 h-3.5 shrink-0" />
-                اسحب العناصر أو نقاط مسار الأسهم للتعديل الحر
+                اسحب العناصر أو النصوص أو نقاط الأسهم للتعديل الحر
               </span>
             </>
           )}
@@ -206,7 +207,7 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
         <div
           className="print-only-sheet bg-white shadow-sm border border-slate-200 transition-transform origin-top"
           style={{
-            width: `${Math.round(metrics.width * 0.72 * zoom)}px`,
+            width: `${Math.round(metrics.width * 0.62 * zoom)}px`,
             aspectRatio: `${metrics.width} / ${metrics.height}`,
           }}
         >
@@ -227,12 +228,12 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
             <g>
               <text
                 x={metrics.centerX}
-                y={metrics.margin + 24}
+                y={metrics.margin + 30}
                 textAnchor="middle"
                 direction="rtl"
                 unicode-bidi="embed"
                 fontFamily={`'Cairo', '${fontFamily}', sans-serif`}
-                fontSize={14.5}
+                fontSize={18}
                 fontWeight={700}
                 fill="#142E54"
               >
@@ -240,23 +241,23 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
               </text>
               <text
                 x={metrics.centerX}
-                y={metrics.margin + 46}
+                y={metrics.margin + 56}
                 textAnchor="middle"
                 direction="rtl"
                 unicode-bidi="embed"
                 fontFamily={`'${fontFamily}', sans-serif`}
-                fontSize={10.2}
+                fontSize={12.5}
                 fill="#475569"
               >
                 {diagram.subtitle}
               </text>
               <line
                 x1={metrics.usableLeft}
-                y1={metrics.margin + 60}
+                y1={metrics.margin + 72}
                 x2={metrics.usableRight}
-                y2={metrics.margin + 60}
+                y2={metrics.margin + 72}
                 stroke="#142E54"
-                strokeWidth={1.5}
+                strokeWidth={1.8}
               />
             </g>
 
@@ -268,33 +269,33 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
                   y={metrics.usableTop}
                   width={metrics.usableRight - metrics.usableLeft}
                   height={metrics.usableBottom - metrics.usableTop}
-                  rx={8}
-                  ry={8}
+                  rx={10}
+                  ry={10}
                   fill="none"
                   stroke="#CBD5E1"
-                  strokeWidth={1}
-                  strokeDasharray="4 4"
+                  strokeWidth={1.2}
+                  strokeDasharray="5 5"
                 />
                 <rect
-                  x={metrics.centerX - 116}
-                  y={metrics.usableTop + 82}
-                  width={232}
-                  height={metrics.usableBottom - metrics.usableTop - 168}
-                  rx={8}
-                  ry={8}
+                  x={metrics.centerX - 126}
+                  y={metrics.usableTop + 142}
+                  width={252}
+                  height={metrics.usableBottom - metrics.usableTop - 274}
+                  rx={10}
+                  ry={10}
                   fill="#EFF6FF"
-                  fillOpacity={0.32}
+                  fillOpacity={0.34}
                   stroke="#BFDBFE"
-                  strokeWidth={1}
+                  strokeWidth={1.2}
                 />
                 <text
-                  x={metrics.centerX}
-                  y={metrics.usableTop + 96}
-                  textAnchor="middle"
+                  x={metrics.usableRight - 16}
+                  y={metrics.usableTop + 22}
+                  textAnchor="end"
                   direction="rtl"
                   unicode-bidi="embed"
                   fontFamily={`'${fontFamily}', sans-serif`}
-                  fontSize={9.5}
+                  fontSize={10.5}
                   fontWeight={700}
                   fill="#1E3A8A"
                 >
@@ -312,10 +313,14 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
                   edge.arrowTip.x,
                   edge.arrowTip.y,
                   edge.arrowAngleRad,
-                  7.5
+                  8.5
                 );
                 const strokeColor = isSelected ? '#D97706' : edge.color;
                 const innerWaypoints = edge.flow.waypoints ?? edge.rawPoints.slice(1, -1);
+                const lblLines = wrapLabelLines(edge.flow.label, 24);
+                const lblLineH = labelFontPx * 1.25;
+                const lblStartY =
+                  edge.labelPosition.y - ((lblLines.length - 1) * lblLineH) / 2 + labelFontPx * 0.32;
 
                 return (
                   <g
@@ -327,32 +332,28 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
                       onSelectFlow(edge.flow.id);
                     }}
                   >
-                    {/* Wide transparent hit target */}
-                    <path d={d} fill="none" stroke="transparent" strokeWidth={11} />
-                    {/* Subtle white halo under bridge */}
+                    <path d={d} fill="none" stroke="transparent" strokeWidth={13} />
                     <path
                       d={d}
                       fill="none"
                       stroke="#FFFFFF"
-                      strokeWidth={4}
+                      strokeWidth={4.5}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      opacity={0.85}
+                      opacity={0.88}
                     />
                     <path
                       d={d}
                       fill="none"
                       stroke={strokeColor}
-                      strokeWidth={isSelected ? 2.2 : 1.4}
+                      strokeWidth={isSelected ? 2.4 : 1.6}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeDasharray={edge.flow.flowType === 'reference' ? '5.5 3.5' : undefined}
+                      strokeDasharray={edge.flow.flowType === 'reference' ? '6.5 4' : undefined}
                     />
                     <polygon points={arrowPts} fill={strokeColor} />
 
                     <text
-                      x={edge.labelPosition.x}
-                      y={edge.labelPosition.y}
                       textAnchor="middle"
                       direction="rtl"
                       unicode-bidi="embed"
@@ -361,15 +362,22 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
                       fontWeight={600}
                       fill={isSelected ? '#B45309' : '#0F172A'}
                       stroke="#FFFFFF"
-                      strokeWidth={3.2}
+                      strokeWidth={4.2}
                       paintOrder="stroke"
                       onPointerDown={(e) => handlePointerDownLabel(e, edge)}
                       className={editable ? 'cursor-move' : 'cursor-pointer'}
                     >
-                      {edge.flow.label}
+                      {lblLines.map((ln, li) => (
+                        <tspan
+                          key={li}
+                          x={edge.labelPosition.x}
+                          y={lblStartY + li * lblLineH}
+                        >
+                          {ln}
+                        </tspan>
+                      ))}
                     </text>
 
-                    {/* Manual Waypoint Handles when selected in Editor */}
                     {editable && isSelected && (
                       <g>
                         {innerWaypoints.map((wp, idx) => (
@@ -377,10 +385,10 @@ export const DfdCanvas: React.FC<DfdCanvasProps> = ({
                             key={`${edge.flow.id}-wp-${idx}`}
                             cx={wp.x}
                             cy={wp.y}
-                            r={5}
+                            r={6}
                             fill="#F59E0B"
                             stroke="#FFFFFF"
-                            strokeWidth={1.6}
+                            strokeWidth={1.8}
                             className="cursor-grab active:cursor-grabbing"
                             onPointerDown={(e) =>
                               handlePointerDownWaypoint(e, edge.flow.id, idx, innerWaypoints)

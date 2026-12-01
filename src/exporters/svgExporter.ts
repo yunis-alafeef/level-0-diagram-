@@ -138,38 +138,45 @@ export function generateVectorSvg(diagram: DfdDiagram, edges: RoutedEdge[]): str
   const widthMm = (m.width / UNITS_PER_MM).toFixed(1);
   const heightMm = (m.height / UNITS_PER_MM).toFixed(1);
   const fontFamily = diagram.pageSettings.fontFamily || 'IBM Plex Sans Arabic';
-  const baseFontPx = Math.max(8, diagram.pageSettings.fontSizePt * 1.08);
-  const labelFontPx = Math.max(7.2, baseFontPx * 0.84);
+  const baseFontPx = Math.max(9.5, diagram.pageSettings.fontSizePt * 1.24);
+  const labelFontPx = Math.max(8.5, baseFontPx * 0.85);
 
   const zonesMarkup = diagram.pageSettings.showZoneGuides
     ? `
     <g id="layer-zones">
-      <rect x="${m.usableLeft}" y="${m.usableTop}" width="${m.usableRight - m.usableLeft}" height="${m.usableBottom - m.usableTop}" rx="8" ry="8" fill="none" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 4"/>
-      <rect x="${m.centerX - 116}" y="${m.usableTop + 82}" width="232" height="${m.usableBottom - m.usableTop - 168}" rx="8" ry="8" fill="#EFF6FF" fill-opacity="0.32" stroke="#BFDBFE" stroke-width="1"/>
-      <text x="${m.centerX}" y="${m.usableTop + 96}" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'${escXml(fontFamily)}', sans-serif" font-size="9.5" font-weight="700" fill="#1E3A8A">منطقة العمليات المركزية (1.0 – 7.0)</text>
+      <rect x="${m.usableLeft}" y="${m.usableTop}" width="${m.usableRight - m.usableLeft}" height="${m.usableBottom - m.usableTop}" rx="10" ry="10" fill="none" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="5 5"/>
+      <rect x="${m.centerX - 126}" y="${m.usableTop + 142}" width="252" height="${m.usableBottom - m.usableTop - 274}" rx="10" ry="10" fill="#EFF6FF" fill-opacity="0.34" stroke="#BFDBFE" stroke-width="1.2"/>
+      <text x="${m.usableRight - 16}" y="${m.usableTop + 22}" text-anchor="end" direction="rtl" unicode-bidi="embed" font-family="'${escXml(fontFamily)}', sans-serif" font-size="10.5" font-weight="700" fill="#1E3A8A">منطقة العمليات المركزية (1.0 – 7.0)</text>
     </g>`
     : '';
 
   const edgesMarkup = edges
     .map((edge) => {
       const pathD = buildEdgeSvgPath(edge);
-      const dash = edge.flow.flowType === 'reference' ? ' stroke-dasharray="5.5 3.5"' : '';
-      const arrowPts = buildArrowheadPoints(edge.arrowTip.x, edge.arrowTip.y, edge.arrowAngleRad, 7.5);
-      const lx = edge.labelPosition.x.toFixed(1);
-      const ly = edge.labelPosition.y.toFixed(1);
+      const dash = edge.flow.flowType === 'reference' ? ' stroke-dasharray="6.5 4"' : '';
+      const arrowPts = buildArrowheadPoints(edge.arrowTip.x, edge.arrowTip.y, edge.arrowAngleRad, 8.5);
+      const lblLines = wrapArabicLines(edge.flow.label, 24);
+      const lblLineH = labelFontPx * 1.25;
+      const lblStartY = edge.labelPosition.y - ((lblLines.length - 1) * lblLineH) / 2 + labelFontPx * 0.32;
+      const tspans = lblLines
+        .map(
+          (ln, li) =>
+            `<tspan x="${edge.labelPosition.x.toFixed(1)}" y="${(lblStartY + li * lblLineH).toFixed(1)}">${escXml(ln)}</tspan>`
+        )
+        .join('');
       return `
       <g id="edge-${escXml(edge.flow.id)}">
-        <path d="${pathD}" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
-        <path d="${pathD}" fill="none" stroke="${edge.color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"${dash}/>
+        <path d="${pathD}" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.88"/>
+        <path d="${pathD}" fill="none" stroke="${edge.color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"${dash}/>
         <polygon points="${arrowPts}" fill="${edge.color}"/>
-        <text x="${lx}" y="${ly}" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'${escXml(fontFamily)}', sans-serif" font-size="${labelFontPx.toFixed(1)}" font-weight="600" fill="#0F172A" stroke="#FFFFFF" stroke-width="3.2" paint-order="stroke">${escXml(edge.flow.label)}</text>
+        <text text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'${escXml(fontFamily)}', sans-serif" font-size="${labelFontPx.toFixed(1)}" font-weight="600" fill="#0F172A" stroke="#FFFFFF" stroke-width="4.2" paint-order="stroke">${tspans}</text>
       </g>`;
     })
     .join('\n');
 
   const nodesMarkup = diagram.nodes.map((n) => renderNodeSvg(n, fontFamily, baseFontPx)).join('\n');
 
-  const legendY = m.height - m.margin - 40;
+  const legendY = m.height - m.margin - 48;
   const legendW = m.usableRight - m.usableLeft;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -177,9 +184,9 @@ export function generateVectorSvg(diagram: DfdDiagram, edges: RoutedEdge[]): str
   <rect x="0" y="0" width="${m.width}" height="${m.height}" fill="#FFFFFF"/>
 
   <g id="layer-header">
-    <text x="${m.centerX}" y="${m.margin + 24}" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'Cairo', '${escXml(fontFamily)}', sans-serif" font-size="14.5" font-weight="700" fill="#142E54">${escXml(diagram.title)}</text>
-    <text x="${m.centerX}" y="${m.margin + 46}" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'${escXml(fontFamily)}', sans-serif" font-size="10.2" fill="#475569">${escXml(diagram.subtitle)}</text>
-    <line x1="${m.usableLeft}" y1="${m.margin + 60}" x2="${m.usableRight}" y2="${m.margin + 60}" stroke="#142E54" stroke-width="1.5"/>
+    <text x="${m.centerX}" y="${m.margin + 30}" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'Cairo', '${escXml(fontFamily)}', sans-serif" font-size="18" font-weight="700" fill="#142E54">${escXml(diagram.title)}</text>
+    <text x="${m.centerX}" y="${m.margin + 56}" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-family="'${escXml(fontFamily)}', sans-serif" font-size="12.5" fill="#475569">${escXml(diagram.subtitle)}</text>
+    <line x1="${m.usableLeft}" y1="${m.margin + 72}" x2="${m.usableRight}" y2="${m.margin + 72}" stroke="#142E54" stroke-width="1.8"/>
   </g>
 
   ${zonesMarkup}

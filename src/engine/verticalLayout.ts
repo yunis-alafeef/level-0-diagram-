@@ -1,4 +1,4 @@
-import type { DfdDiagram, DfdNode, PageSettings, Point } from '../types/dfd';
+import type { DfdDiagram, DfdNode, PageSettings } from '../types/dfd';
 
 export interface CanvasMetrics {
   width: number;
@@ -14,9 +14,11 @@ export interface CanvasMetrics {
 }
 
 /**
- * 5 logical SVG units per millimeter -> A4 Portrait (210x297mm) = 1050 x 1485 units.
+ * 6.5 logical SVG units per millimeter -> A4 Portrait (210x297mm) = 1365 x 1931 units.
+ * Provides generous horizontal label channels (164+ units) and vertical row gutters (100+ units)
+ * while maintaining exact A4 Portrait print proportions.
  */
-export const UNITS_PER_MM = 5;
+export const UNITS_PER_MM = 6.5;
 
 export function getCanvasMetrics(settings: PageSettings): CanvasMetrics {
   const baseW = settings.paperSize === 'A4' ? 210 : 215.9;
@@ -26,9 +28,9 @@ export function getCanvasMetrics(settings: PageSettings): CanvasMetrics {
 
   const width = Math.round(widthMm * UNITS_PER_MM);
   const height = Math.round(heightMm * UNITS_PER_MM);
-  const margin = Math.max(25, Math.round(settings.marginMm * UNITS_PER_MM));
-  const headerHeight = 80;
-  const footerHeight = 56;
+  const margin = Math.max(32, Math.round(settings.marginMm * UNITS_PER_MM));
+  const headerHeight = 96;
+  const footerHeight = 68;
 
   return {
     width,
@@ -74,25 +76,25 @@ export function applyVerticalPortraitLayout(
   const hasTopEntity = entities.length >= 2;
   const hasBottomEntity = entities.length >= 1;
 
-  const topZoneReserve = hasTopEntity ? 94 : 16;
-  const bottomZoneReserve = hasBottomEntity ? 94 : 16;
+  const topZoneReserve = hasTopEntity ? 156 : 20;
+  const bottomZoneReserve = hasBottomEntity ? 156 : 20;
 
   const procAreaTop = m.usableTop + topZoneReserve;
   const procAreaBottom = m.usableBottom - bottomZoneReserve;
   const procCount = Math.max(1, processes.length);
 
-  // Clean 5-column symmetric grid with wide routing corridors (44-52 units each)
-  const procWidth = isPortrait ? 196 : 226;
-  const storeWidth = isPortrait ? 148 : 176;
-  const entityWidth = isPortrait ? 134 : 164;
+  // 5-column symmetric grid with wide 162-unit inner label channels and 54-unit outer corridors
+  const procWidth = isPortrait ? 220 : 256;
+  const storeWidth = isPortrait ? 160 : 196;
+  const entityWidth = isPortrait ? 146 : 180;
 
-  const innerCorridor = isPortrait ? 44 : 56;
-  const outerCorridor = isPortrait ? 52 : 68;
+  const innerLabelChannel = isPortrait ? 158 : 210;
+  const outerCorridor = isPortrait ? 60 : 76;
 
-  const procHeight = Math.min(76, Math.max(58, Math.floor((procAreaBottom - procAreaTop) / (procCount * 1.58))));
+  const procHeight = Math.min(90, Math.max(68, Math.floor((procAreaBottom - procAreaTop) / (procCount * 1.95))));
   const procGap =
     procCount > 1
-      ? Math.max(40, (procAreaBottom - procAreaTop - procCount * procHeight) / (procCount - 1))
+      ? Math.max(54, (procAreaBottom - procAreaTop - procCount * procHeight) / (procCount - 1))
       : 0;
 
   const placedNodes = new Map<string, DfdNode>();
@@ -113,10 +115,10 @@ export function applyVerticalPortraitLayout(
     });
   });
 
-  // 2. Alternating Data Stores (Left & Right flanking Central Processes)
-  const storeHeight = 52;
-  const innerLeftX = m.centerX - procWidth / 2 - innerCorridor - storeWidth;
-  const innerRightX = m.centerX + procWidth / 2 + innerCorridor;
+  // 2. Alternating Data Stores flanking Central Processes with wide label channels
+  const storeHeight = 72;
+  const innerLeftX = m.centerX - procWidth / 2 - innerLabelChannel - storeWidth;
+  const innerRightX = m.centerX + procWidth / 2 + innerLabelChannel;
 
   const storeBuckets = new Map<number, DfdNode[]>();
   dataStores.forEach((ds) => {
@@ -139,7 +141,7 @@ export function applyVerticalPortraitLayout(
 
   const findFreeY = (occupied: Array<{ top: number; bottom: number }>, desiredY: number): number => {
     let candidate = desiredY;
-    const minSep = 20;
+    const minSep = 28;
     for (let attempt = 0; attempt < 20; attempt++) {
       const conflict = occupied.find(
         (box) => !(candidate + storeHeight + minSep <= box.top || candidate >= box.bottom + minSep)
@@ -184,7 +186,7 @@ export function applyVerticalPortraitLayout(
     });
 
   // 3. External Entities across Top, Bottom, Outer Left, and Outer Right zones
-  const entityHeight = 60;
+  const entityHeight = 68;
   const entityStats = entities.map((ent) => {
     const connIndices: number[] = [];
     diagram.flows.forEach((f) => {
@@ -200,7 +202,8 @@ export function applyVerticalPortraitLayout(
         : (procCount - 1) / 2;
     const maxIdx = connIndices.length > 0 ? Math.max(...connIndices) : procCount - 1;
     const minIdx = connIndices.length > 0 ? Math.min(...connIndices) : 0;
-    return { ent, connIndices, avgIdx, minIdx, maxIdx, degree: connIndices.length };
+    const hasLastProc = connIndices.includes(procCount - 1);
+    return { ent, connIndices, avgIdx, minIdx, maxIdx, hasLastProc, degree: connIndices.length };
   });
 
   const remaining = [...entityStats];
@@ -212,7 +215,13 @@ export function applyVerticalPortraitLayout(
     topEntity = remaining.shift();
   }
   if (remaining.length >= 1) {
-    remaining.sort((a, b) => b.maxIdx - a.maxIdx || b.avgIdx - a.avgIdx);
+    // High-degree hub entities belong on outer flanks; bottom gets the lowest-oriented remaining entity
+    remaining.sort((a, b) => {
+      const aHub = a.degree >= 6 ? 1 : 0;
+      const bHub = b.degree >= 6 ? 1 : 0;
+      if (aHub !== bHub) return aHub - bHub;
+      return Number(b.hasLastProc) - Number(a.hasLastProc) || b.maxIdx - a.maxIdx || a.degree - b.degree;
+    });
     bottomEntity = remaining.shift();
   }
 
@@ -246,23 +255,24 @@ export function applyVerticalPortraitLayout(
   const rightEntY: Array<{ top: number; bottom: number }> = [];
 
   remaining.forEach((item, idx) => {
+    // Place highest-degree hub on outer-right upper/mid, alternate others cleanly
     const side: 'left' | 'right' = idx % 2 === 0 ? 'right' : 'left';
     const x = side === 'left' ? outerLeftX : outerRightX;
     const targetProcIdx = Math.min(procCount - 1, Math.max(0, Math.round(item.avgIdx)));
     const refProc = placedNodes.get(processes[targetProcIdx]?.id ?? '');
     const desiredY = refProc
       ? Math.max(
-          procAreaTop + 30,
-          Math.min(procAreaBottom - entityHeight - 30, refProc.y + refProc.height / 2 - entityHeight / 2)
+          procAreaTop + 10,
+          Math.min(procAreaBottom - entityHeight - 10, refProc.y + refProc.height / 2 - entityHeight / 2)
         )
       : (procAreaTop + procAreaBottom) / 2 - entityHeight / 2;
 
     const occupied = side === 'left' ? leftEntY : rightEntY;
     let y = desiredY;
     for (let k = 0; k < 15; k++) {
-      const hit = occupied.find((b) => !(y + entityHeight + 48 <= b.top || y >= b.bottom + 48));
+      const hit = occupied.find((b) => !(y + entityHeight + 90 <= b.top || y >= b.bottom + 90));
       if (!hit) break;
-      y = hit.bottom + 52;
+      y = hit.bottom + 95;
     }
     occupied.push({ top: y, bottom: y + entityHeight });
 

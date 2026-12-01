@@ -10,6 +10,48 @@ interface PortAttachment {
   isSource: boolean;
 }
 
+interface Rect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export function wrapLabelLines(text: string, maxChars = 24): string[] {
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + ' ' + w).length <= maxChars) cur += ' ' + w;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length > 0 ? lines : [text];
+}
+
+function estimateLabelBox(label: string, center: Point, fontSizePt: number): Rect {
+  const lines = wrapLabelLines(label, 24);
+  const maxLen = Math.max(...lines.map((l) => l.length), 6);
+  const charW = Math.max(4.6, fontSizePt * 0.56);
+  const lineH = Math.max(11, fontSizePt * 1.25);
+  const w = maxLen * charW + 10;
+  const h = lines.length * lineH + 6;
+  return {
+    x1: center.x - w / 2,
+    y1: center.y - h / 2,
+    x2: center.x + w / 2,
+    y2: center.y + h / 2,
+  };
+}
+
+function rectsOverlap(a: Rect, b: Rect, pad = 4): boolean {
+  return !(a.x2 + pad <= b.x1 || b.x2 + pad <= a.x1 || a.y2 + pad <= b.y1 || b.y2 + pad <= a.y1);
+}
+
 function getCenter(n: DfdNode): Point {
   return { x: n.x + n.width / 2, y: n.y + n.height / 2 };
 }
@@ -30,14 +72,14 @@ function choosePortSides(
 
   // Top entity <-> Process 1.0 or upper processes
   if (source.zoneHint === 'top' || target.zoneHint === 'top') {
-    if (Math.abs(dx) < 120) {
+    if (Math.abs(dx) < 140) {
       return dy >= 0 ? { sSide: 'bottom', tSide: 'top' } : { sSide: 'top', tSide: 'bottom' };
     }
   }
 
   // Bottom entity <-> Process 7.0 or higher processes
   if (source.zoneHint === 'bottom' || target.zoneHint === 'bottom') {
-    if (Math.abs(dx) < 120 && Math.abs(dy) < 200) {
+    if (Math.abs(dx) < 140 && Math.abs(dy) < 250) {
       return dy >= 0 ? { sSide: 'bottom', tSide: 'top' } : { sSide: 'top', tSide: 'bottom' };
     }
     if (source.zoneHint === 'bottom') {
@@ -49,7 +91,7 @@ function choosePortSides(
   }
 
   // Same row horizontal neighbors (DataStore <-> Process)
-  if (Math.abs(dy) < 55 && Math.abs(dx) > 30) {
+  if (Math.abs(dy) < 60 && Math.abs(dx) > 30) {
     return dx >= 0 ? { sSide: 'right', tSide: 'left' } : { sSide: 'left', tSide: 'right' };
   }
 
@@ -74,7 +116,7 @@ function choosePortSides(
 }
 
 function getPortPoint(node: DfdNode, side: PortSide, fraction: number): Point {
-  const f = Math.max(0.14, Math.min(0.86, fraction));
+  const f = Math.max(0.16, Math.min(0.84, fraction));
   switch (side) {
     case 'top':
       return { x: node.x + node.width * f, y: node.y };
@@ -91,7 +133,7 @@ function rectIntersectsSegment(
   rect: { x: number; y: number; w: number; h: number },
   p1: Point,
   p2: Point,
-  pad = 6
+  pad = 8
 ): boolean {
   const rx1 = rect.x - pad;
   const ry1 = rect.y - pad;
@@ -116,7 +158,7 @@ function rectIntersectsSegment(
 function pathHitsAnyObstacle(pts: Point[], obstacles: DfdNode[]): boolean {
   for (let i = 0; i < pts.length - 1; i++) {
     for (const obs of obstacles) {
-      if (rectIntersectsSegment({ x: obs.x, y: obs.y, w: obs.width, h: obs.height }, pts[i], pts[i + 1], 6)) {
+      if (rectIntersectsSegment({ x: obs.x, y: obs.y, w: obs.width, h: obs.height }, pts[i], pts[i + 1], 8)) {
         return true;
       }
     }
@@ -157,10 +199,6 @@ function simplifyOrthogonal(pts: Point[]): Point[] {
   return clean;
 }
 
-/**
- * Generates obstacle-free orthogonal candidates using explicit vertical corridors
- * and clear horizontal row gutters between processes.
- */
 function buildOrthogonalCandidate(
   pStart: Point,
   pEnd: Point,
@@ -175,26 +213,43 @@ function buildOrthogonalCandidate(
 ): Point[] {
   const obstacles = allNodes.filter((n) => n.id !== source.id && n.id !== target.id);
 
-  // Determine exact vertical corridors from actual placed nodes
-  const innerLeftCorridorX = diagramWidth / 2 - 120;
-  const innerRightCorridorX = diagramWidth / 2 + 120;
-  const outerLeftCorridorX = margin + 154;
-  const outerRightCorridorX = diagramWidth - margin - 154;
+  // Derive exact corridor coordinates directly from actual placed node bounds
+  const procs = allNodes.filter((n) => n.kind === 'process').sort((a, b) => a.y - b.y);
+  const leftStores = allNodes.filter((n) => n.kind === 'datastore' && n.x < diagramWidth / 2);
+  const rightStores = allNodes.filter((n) => n.kind === 'datastore' && n.x > diagramWidth / 2);
+  const leftEnts = allNodes.filter((n) => n.kind === 'entity' && n.zoneHint === 'outer-left');
+  const rightEnts = allNodes.filter((n) => n.kind === 'entity' && n.zoneHint === 'outer-right');
+
+  const leftProcEdge = procs[0]?.x ?? diagramWidth / 2 - 110;
+  const rightProcEdge = (procs[0]?.x ?? diagramWidth / 2 - 110) + (procs[0]?.width ?? 220);
+
+  const leftStoreRightEdge = leftStores.length ? Math.max(...leftStores.map((s) => s.x + s.width)) : leftProcEdge - 158;
+  const leftStoreLeftEdge = leftStores.length ? Math.min(...leftStores.map((s) => s.x)) : margin + 200;
+  const rightStoreLeftEdge = rightStores.length ? Math.min(...rightStores.map((s) => s.x)) : rightProcEdge + 158;
+  const rightStoreRightEdge = rightStores.length ? Math.max(...rightStores.map((s) => s.x + s.width)) : diagramWidth - margin - 200;
+
+  const leftEntRightEdge = leftEnts.length ? Math.max(...leftEnts.map((e) => e.x + e.width)) : margin + 146;
+  const rightEntLeftEdge = rightEnts.length ? Math.min(...rightEnts.map((e) => e.x)) : diagramWidth - margin - 146;
+
+  const clamp = (v: number, lo: number, hi: number) => (lo <= hi ? Math.max(lo, Math.min(hi, v)) : (lo + hi) / 2);
+
+  const innerLeftCorridorX = clamp(leftProcEdge - 28 + trackOffset * 0.45, leftStoreRightEdge + 12, leftProcEdge - 12);
+  const innerRightCorridorX = clamp(rightProcEdge + 28 + trackOffset * 0.45, rightProcEdge + 12, rightStoreLeftEdge - 12);
+  const outerLeftCorridorX = clamp((leftEntRightEdge + leftStoreLeftEdge) / 2 + trackOffset * 0.6, leftEntRightEdge + 12, leftStoreLeftEdge - 12);
+  const outerRightCorridorX = clamp((rightStoreRightEdge + rightEntLeftEdge) / 2 + trackOffset * 0.6, rightStoreRightEdge + 12, rightEntLeftEdge - 12);
   const farLeftX = margin + 6;
   const farRightX = diagramWidth - margin - 6;
 
-  // Determine horizontal gutter Y positions (gaps above/below central processes)
-  const procs = allNodes.filter((n) => n.kind === 'process').sort((a, b) => a.y - b.y);
   const rowGutters: number[] = [];
   for (let i = 0; i < procs.length - 1; i++) {
     rowGutters.push((procs[i].y + procs[i].height + procs[i + 1].y) / 2);
   }
   if (procs.length > 0) {
-    rowGutters.push(procs[0].y - 16);
-    rowGutters.push(procs[procs.length - 1].y + procs[procs.length - 1].height + 16);
+    rowGutters.push(procs[0].y - 26);
+    rowGutters.push(procs[procs.length - 1].y + procs[procs.length - 1].height + 26);
   }
 
-  const stub = 14;
+  const stub = 18;
   const outVec =
     sSide === 'left'
       ? { x: -1, y: 0 }
@@ -217,21 +272,32 @@ function buildOrthogonalCandidate(
 
   const candidates: Point[][] = [];
 
-  // 1. Direct straight / simple L / simple Z
+  // Direct horizontal alignment for same-row DataStore <-> Process
   if ((sSide === 'left' && tSide === 'right') || (sSide === 'right' && tSide === 'left')) {
-    if (Math.abs(pStart.y - pEnd.y) < 4) {
-      candidates.push([pStart, { x: pEnd.x, y: pStart.y }, pEnd]);
+    if (Math.abs(pStart.y - pEnd.y) < 22) {
+      const yAvg = Math.round((pStart.y + pEnd.y) / 2);
+      candidates.push([
+        { x: pStart.x, y: yAvg },
+        { x: pEnd.x, y: yAvg },
+      ]);
     }
     const midX = (s1.x + e1.x) / 2 + trackOffset;
     candidates.push([pStart, { x: midX, y: pStart.y }, { x: midX, y: pEnd.y }, pEnd]);
   }
+
+  // Direct vertical alignment (Top/Bottom Entities <-> 1.0 / 7.0)
   if ((sSide === 'top' && tSide === 'bottom') || (sSide === 'bottom' && tSide === 'top')) {
-    if (Math.abs(pStart.x - pEnd.x) < 4) {
-      candidates.push([pStart, { x: pStart.x, y: pEnd.y }, pEnd]);
+    if (Math.abs(pStart.x - pEnd.x) < 22) {
+      const xAvg = Math.round((pStart.x + pEnd.x) / 2);
+      candidates.push([
+        { x: xAvg, y: pStart.y },
+        { x: xAvg, y: pEnd.y },
+      ]);
     }
-    const midY = (s1.y + e1.y) / 2 + trackOffset;
+    const midY = (s1.y + e1.y) / 2 + trackOffset * 0.5;
     candidates.push([pStart, { x: pStart.x, y: midY }, { x: pEnd.x, y: midY }, pEnd]);
   }
+
   if ((sSide === 'bottom' || sSide === 'top') && (tSide === 'left' || tSide === 'right')) {
     candidates.push([pStart, { x: pStart.x, y: pEnd.y }, pEnd]);
   }
@@ -239,41 +305,47 @@ function buildOrthogonalCandidate(
     candidates.push([pStart, { x: pEnd.x, y: pStart.y }, pEnd]);
   }
 
-  // 2. Corridor Z-routes (3 segments)
+  // Corridor Z-routes
   const vCorridors = [
-    innerLeftCorridorX + trackOffset * 0.65,
-    innerRightCorridorX + trackOffset * 0.65,
-    outerLeftCorridorX + trackOffset * 0.75,
-    outerRightCorridorX + trackOffset * 0.75,
-    farLeftX + Math.abs(trackOffset) * 0.5,
-    farRightX - Math.abs(trackOffset) * 0.5,
+    innerLeftCorridorX,
+    innerRightCorridorX,
+    outerLeftCorridorX,
+    outerRightCorridorX,
+    farLeftX + Math.abs(trackOffset) * 0.45,
+    farRightX - Math.abs(trackOffset) * 0.45,
   ];
-
   vCorridors.forEach((cx) => {
     candidates.push([pStart, s1, { x: cx, y: s1.y }, { x: cx, y: e1.y }, e1, pEnd]);
   });
 
-  // 3. Two-Corridor + Row-Gutter Detour (for crossing around inner Data Stores cleanly!)
+  // Two-corridor + row-gutter detours (supports both outer-entity->process and process->outer-entity around datastores)
   const startCorridors =
-    sSide === 'left' || source.zoneHint === 'outer-right'
-      ? [outerRightCorridorX + trackOffset * 0.7, farRightX - Math.abs(trackOffset) * 0.5]
-      : [outerLeftCorridorX + trackOffset * 0.7, farLeftX + Math.abs(trackOffset) * 0.5];
+    source.zoneHint === 'outer-right'
+      ? [outerRightCorridorX, farRightX - Math.abs(trackOffset) * 0.45]
+      : source.zoneHint === 'outer-left'
+        ? [outerLeftCorridorX, farLeftX + Math.abs(trackOffset) * 0.45]
+        : target.zoneHint === 'outer-right' || pEnd.x > diagramWidth / 2
+          ? [innerRightCorridorX, outerRightCorridorX]
+          : [innerLeftCorridorX, outerLeftCorridorX];
 
   const endCorridors =
-    tSide === 'right' || target.zoneHint === 'outer-right'
-      ? [innerRightCorridorX + trackOffset * 0.65, outerRightCorridorX + trackOffset * 0.7]
-      : [innerLeftCorridorX + trackOffset * 0.65, outerLeftCorridorX + trackOffset * 0.7];
+    target.zoneHint === 'outer-right'
+      ? [outerRightCorridorX, farRightX - Math.abs(trackOffset) * 0.45]
+      : target.zoneHint === 'outer-left'
+        ? [outerLeftCorridorX, farLeftX + Math.abs(trackOffset) * 0.45]
+        : source.zoneHint === 'outer-right' || pStart.x > diagramWidth / 2
+          ? [innerRightCorridorX, outerRightCorridorX]
+          : [innerLeftCorridorX, outerLeftCorridorX];
 
-  // Pick nearest 2 row gutters to target Y and source Y
   const sortedGutters = [...rowGutters].sort(
-    (a, b) => Math.abs(a - pEnd.y) - Math.abs(b - pEnd.y)
+    (a, b) => Math.abs(a - (source.kind === 'process' ? pStart.y : pEnd.y)) - Math.abs(b - (source.kind === 'process' ? pStart.y : pEnd.y))
   );
-  const bestGutters = sortedGutters.slice(0, 4);
+  const bestGutters = sortedGutters.slice(0, 5);
 
   startCorridors.forEach((cx1) => {
     endCorridors.forEach((cx2) => {
       bestGutters.forEach((gy, gi) => {
-        const gyOffset = gy + ((gi % 3) - 1) * 5 + trackOffset * 0.35;
+        const gyOffset = gy + ((gi % 3) - 1) * 7 + trackOffset * 0.45;
         candidates.push([
           pStart,
           s1,
@@ -288,14 +360,33 @@ function buildOrthogonalCandidate(
     });
   });
 
-  // Select the shortest obstacle-free simplified candidate
+  const isLongEntityFlow =
+    (source.kind === 'entity' || target.kind === 'entity') && Math.abs(pStart.y - pEnd.y) > 120;
+
   let bestPath: Point[] | null = null;
   let bestScore = Infinity;
 
   for (const raw of candidates) {
     const simp = simplifyOrthogonal(raw);
     if (pathHitsAnyObstacle(simp, obstacles)) continue;
-    const score = pathLength(simp) + simp.length * 8;
+
+    let corridorPenalty = 0;
+    if (isLongEntityFlow) {
+      for (let i = 0; i < simp.length - 1; i++) {
+        const a = simp[i];
+        const b = simp[i + 1];
+        if (Math.abs(a.x - b.x) < 1.5) {
+          const segLen = Math.abs(a.y - b.y);
+          const inInnerLeft = a.x > leftStoreRightEdge + 2 && a.x < leftProcEdge - 2;
+          const inInnerRight = a.x > rightProcEdge + 2 && a.x < rightStoreLeftEdge - 2;
+          if ((inInnerLeft || inInnerRight) && segLen > 85) {
+            corridorPenalty += 480 + segLen * 0.8;
+          }
+        }
+      }
+    }
+
+    const score = pathLength(simp) + simp.length * 10 + corridorPenalty;
     if (score < bestScore) {
       bestScore = score;
       bestPath = simp;
@@ -304,47 +395,162 @@ function buildOrthogonalCandidate(
 
   if (bestPath) return bestPath;
 
-  // Fallback outer perimeter
-  const safeX =
-    pStart.x > diagramWidth / 2
-      ? outerRightCorridorX + trackOffset * 0.5
-      : outerLeftCorridorX + trackOffset * 0.5;
+  const safeX = pStart.x > diagramWidth / 2 ? outerRightCorridorX : outerLeftCorridorX;
   return simplifyOrthogonal([pStart, s1, { x: safeX, y: s1.y }, { x: safeX, y: e1.y }, e1, pEnd]);
 }
 
-function pickLabelPosition(pts: Point[], nodes: DfdNode[], offset?: Point): Point {
-  let bestPos: Point = {
-    x: (pts[0].x + pts[pts.length - 1].x) / 2,
-    y: (pts[0].y + pts[pts.length - 1].y) / 2,
-  };
-  let bestScore = -Infinity;
+function segmentIntersectsRect(p1: Point, p2: Point, r: Rect, pad = 2): boolean {
+  const rx1 = r.x1 - pad;
+  const ry1 = r.y1 - pad;
+  const rx2 = r.x2 + pad;
+  const ry2 = r.y2 + pad;
+  const minX = Math.min(p1.x, p2.x);
+  const maxX = Math.max(p1.x, p2.x);
+  const minY = Math.min(p1.y, p2.y);
+  const maxY = Math.max(p1.y, p2.y);
+  if (maxX <= rx1 || minX >= rx2 || maxY <= ry1 || minY >= ry2) return false;
+  if (Math.abs(p1.x - p2.x) < 1) return p1.x > rx1 && p1.x < rx2;
+  if (Math.abs(p1.y - p2.y) < 1) return p1.y > ry1 && p1.y < ry2;
+  return true;
+}
 
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (len < 22) continue;
-    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const isHorizontal = Math.abs(a.y - b.y) < 2;
+/**
+ * Generates candidate label anchor coordinates along an edge polyline and picks
+ * the clearest, non-overlapping placement avoiding nodes, other labels, and crossing wires.
+ */
+function solveForceFreeLabelPositions(
+  polylines: Point[][],
+  flows: DfdFlow[],
+  nodes: DfdNode[],
+  fontSizePt: number,
+  canvasWidth: number,
+  margin: number
+): Point[] {
+  const nodeRects: Rect[] = nodes.map((n) => ({
+    x1: n.x,
+    y1: n.y,
+    x2: n.x + n.width,
+    y2: n.y + n.height,
+  }));
 
-    let minNodeDist = Infinity;
-    for (const n of nodes) {
-      const dx = Math.max(n.x - mid.x, 0, mid.x - (n.x + n.width));
-      const dy = Math.max(n.y - mid.y, 0, mid.y - (n.y + n.height));
-      minNodeDist = Math.min(minNodeDist, Math.hypot(dx, dy));
+  const order = flows
+    .map((f, idx) => ({ idx, len: pathLength(polylines[idx]), hasOffset: Boolean(f.labelOffset) }))
+    .sort((a, b) => a.len - b.len);
+
+  const placedLabels: Rect[] = [];
+  const results: Point[] = new Array(flows.length);
+
+  order.forEach(({ idx }) => {
+    const flow = flows[idx];
+    const pts = polylines[idx];
+    const manualOff = flow.labelOffset;
+
+    const flowBox0 = estimateLabelBox(flow.label, { x: 0, y: 0 }, fontSizePt);
+    const halfH = (flowBox0.y2 - flowBox0.y1) / 2;
+    const offClose = Math.round(halfH + 5);
+    const offFar = Math.round(halfH + 17);
+
+    const candidates: Array<{ pt: Point; bonus: number }> = [];
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 20) continue;
+
+      const isH = Math.abs(a.y - b.y) < 2;
+      const isV = Math.abs(a.x - b.x) < 2;
+
+      const ts = len > 180 ? [0.5, 0.32, 0.68, 0.2, 0.8] : len > 80 ? [0.5, 0.32, 0.68] : [0.5];
+
+      ts.forEach((t) => {
+        const px = a.x + (b.x - a.x) * t;
+        const py = a.y + (b.y - a.y) * t;
+        const tBonus = t === 0.5 ? 25 : 0;
+
+        if (isH) {
+          candidates.push({ pt: { x: px, y: py - offClose }, bonus: len + 65 + tBonus });
+          candidates.push({ pt: { x: px, y: py + offClose }, bonus: len + 60 + tBonus });
+          candidates.push({ pt: { x: px, y: py - offFar }, bonus: len + 25 + tBonus });
+          candidates.push({ pt: { x: px, y: py + offFar }, bonus: len + 20 + tBonus });
+        } else if (isV) {
+          candidates.push({ pt: { x: px - 68, y: py }, bonus: len * 0.72 + tBonus });
+          candidates.push({ pt: { x: px + 68, y: py }, bonus: len * 0.72 + tBonus });
+          candidates.push({ pt: { x: px - 96, y: py }, bonus: len * 0.68 + tBonus });
+          candidates.push({ pt: { x: px + 96, y: py }, bonus: len * 0.68 + tBonus });
+          candidates.push({ pt: { x: px, y: py }, bonus: len * 0.48 + tBonus });
+        } else {
+          candidates.push({ pt: { x: px, y: py - offClose }, bonus: len * 0.5 });
+        }
+      });
     }
 
-    const score = len + (isHorizontal ? 55 : 0) + Math.min(minNodeDist, 45) * 1.6;
-    if (score > bestScore) {
-      bestScore = score;
-      bestPos = isHorizontal ? { x: mid.x, y: mid.y - 6 } : { x: mid.x, y: mid.y };
+    const spanMidX = (pts[0].x + pts[pts.length - 1].x) / 2;
+    const minY = Math.min(pts[0].y, pts[pts.length - 1].y);
+    const maxY = Math.max(pts[0].y, pts[pts.length - 1].y);
+    if (Math.abs(pts[0].x - pts[pts.length - 1].x) > 100 && maxY - minY < 60) {
+      candidates.push({ pt: { x: spanMidX, y: minY - 18 }, bonus: 145 });
+      candidates.push({ pt: { x: spanMidX, y: maxY + 20 }, bonus: 140 });
     }
-  }
 
-  return {
-    x: bestPos.x + (offset?.x ?? 0),
-    y: bestPos.y + (offset?.y ?? 0),
-  };
+    if (candidates.length === 0) {
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      candidates.push({
+        pt: { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 },
+        bonus: 0,
+      });
+    }
+
+    let bestPt = candidates[0].pt;
+    let bestScore = -Infinity;
+
+    for (const c of candidates) {
+      const box = estimateLabelBox(flow.label, c.pt, fontSizePt);
+
+      let penalty = 0;
+      if (box.x1 < margin || box.x2 > canvasWidth - margin) {
+        penalty += 15000;
+      }
+
+      for (const nr of nodeRects) {
+        if (rectsOverlap(box, nr, 6)) {
+          penalty += 50000;
+        }
+      }
+
+      for (const lr of placedLabels) {
+        if (rectsOverlap(box, lr, 7)) {
+          penalty += 14000;
+        }
+      }
+
+      // Penalize crossing other arrows' line segments so labels sit in clean white space
+      for (let eIdx = 0; eIdx < polylines.length; eIdx++) {
+        const ePts = polylines[eIdx];
+        for (let s = 0; s < ePts.length - 1; s++) {
+          if (segmentIntersectsRect(ePts[s], ePts[s + 1], box, 1)) {
+            penalty += eIdx === idx ? 180 : 1200;
+          }
+        }
+      }
+
+      const score = c.bonus - penalty;
+      if (score > bestScore) {
+        bestScore = score;
+        bestPt = c.pt;
+      }
+    }
+
+    const finalPt: Point = {
+      x: bestPt.x + (manualOff?.x ?? 0),
+      y: bestPt.y + (manualOff?.y ?? 0),
+    };
+    placedLabels.push(estimateLabelBox(flow.label, finalPt, fontSizePt));
+    results[idx] = finalPt;
+  });
+
+  return results;
 }
 
 export function routeAllEdges(diagram: DfdDiagram): {
@@ -403,7 +609,8 @@ export function routeAllEdges(diagram: DfdDiagram): {
 
     const count = list.length;
     list.forEach((att, idx) => {
-      const frac = count === 1 ? 0.5 : 0.16 + (idx / (count - 1)) * 0.68;
+      // Spread parallel ports further apart so parallel arrows & labels breathe cleanly
+      const frac = count === 1 ? 0.5 : count === 2 ? (idx === 0 ? 0.25 : 0.75) : 0.16 + (idx / (count - 1)) * 0.68;
       portFractionMap.set(`${att.flowId}:${att.isSource ? 's' : 't'}`, frac);
     });
     sideBuckets.set(key, list);
@@ -427,7 +634,7 @@ export function routeAllEdges(diagram: DfdDiagram): {
     if (flow.waypoints && flow.waypoints.length > 0) {
       pts = [pStart, ...flow.waypoints, pEnd];
     } else {
-      const laneOffset = ((idx % 7) - 3) * 6.8;
+      const laneOffset = ((idx % 7) - 3) * 8.5;
       pts = buildOrthogonalCandidate(
         pStart,
         pEnd,
@@ -452,22 +659,14 @@ export function routeAllEdges(diagram: DfdDiagram): {
     diagram.pageSettings.showBridges
   );
 
-  const labelPositions = rawPolylines.map((pts, i) =>
-    pickLabelPosition(pts, diagram.nodes, validFlows[i].labelOffset)
+  const labelPositions = solveForceFreeLabelPositions(
+    rawPolylines,
+    validFlows,
+    diagram.nodes,
+    diagram.pageSettings.fontSizePt,
+    m.width,
+    m.margin
   );
-
-  for (let pass = 0; pass < 4; pass++) {
-    for (let i = 0; i < labelPositions.length; i++) {
-      for (let j = i + 1; j < labelPositions.length; j++) {
-        const a = labelPositions[i];
-        const b = labelPositions[j];
-        if (Math.abs(a.x - b.x) < 78 && Math.abs(a.y - b.y) < 15) {
-          a.y -= 7;
-          b.y += 7;
-        }
-      }
-    }
-  }
 
   const edges: RoutedEdge[] = validFlows.map((flow, idx) => {
     const pts = rawPolylines[idx];

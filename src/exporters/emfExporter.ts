@@ -369,12 +369,12 @@ export function generateVectorEmf(diagram: DfdDiagram, edges: RoutedEdge[]): Uin
   const legendBrush = createBrush(BS_SOLID, '#F8FAFC');
   const zoneBlueTint = createBrush(BS_SOLID, '#EFF6FF');
 
-  const baseFontPx = Math.max(8, diagram.pageSettings.fontSizePt * 1.08) * S;
-  const titleFont = createFont(14.5 * S, true, 'Segoe UI');
-  const subFont = createFont(10 * S, false, 'Segoe UI');
+  const baseFontPx = Math.max(9.5, diagram.pageSettings.fontSizePt * 1.24) * S;
+  const titleFont = createFont(18 * S, true, 'Segoe UI');
+  const subFont = createFont(12.5 * S, false, 'Segoe UI');
   const bodyBoldFont = createFont(baseFontPx * 1.0, true, 'Segoe UI');
   const bodyRegFont = createFont(baseFontPx * 0.94, false, 'Segoe UI');
-  const labelFont = createFont(baseFontPx * 0.84, true, 'Segoe UI');
+  const labelFont = createFont(baseFontPx * 0.85, true, 'Segoe UI');
   const smallFont = createFont(baseFontPx * 0.78, false, 'Segoe UI');
 
   // 1. White page background
@@ -386,27 +386,27 @@ export function generateVectorEmf(diagram: DfdDiagram, edges: RoutedEdge[]): Uin
   setTextAlign(TA_CENTER | TA_BASELINE | TA_RTLREADING);
   selectObj(titleFont);
   setTextColor('#142E54');
-  drawText(diagram.title, m.centerX, m.margin + 24, true);
+  drawText(diagram.title, m.centerX, m.margin + 30, true);
 
   selectObj(subFont);
   setTextColor('#475569');
-  drawText(diagram.subtitle, m.centerX, m.margin + 46, true);
+  drawText(diagram.subtitle, m.centerX, m.margin + 56, true);
 
   selectObj(navyPen);
   drawPolyline([
-    { x: m.usableLeft, y: m.margin + 60 },
-    { x: m.usableRight, y: m.margin + 60 },
+    { x: m.usableLeft, y: m.margin + 72 },
+    { x: m.usableRight, y: m.margin + 72 },
   ]);
 
   // 3. Optional Zone Guides
   if (diagram.pageSettings.showZoneGuides) {
     selectObj(zoneDashPen);
     selectObj(hollowBrush);
-    drawRoundRect(m.usableLeft, m.usableTop, m.usableRight, m.usableBottom, 8, 8);
+    drawRoundRect(m.usableLeft, m.usableTop, m.usableRight, m.usableBottom, 10, 10);
 
     selectObj(zoneBluePen);
     selectObj(zoneBlueTint);
-    drawRoundRect(m.centerX - 116, m.usableTop + 82, m.centerX + 116, m.usableBottom - 86, 8, 8);
+    drawRoundRect(m.centerX - 126, m.usableTop + 142, m.centerX + 126, m.usableBottom - 132, 10, 10);
   }
 
   // 4. Edges + Edge Bridges + Vector Arrowheads
@@ -416,7 +416,6 @@ export function generateVectorEmf(diagram: DfdDiagram, edges: RoutedEdge[]): Uin
     selectObj(isRef ? tealDashPen : isTeal ? tealPen : navyPen);
     selectObj(hollowBrush);
 
-    // Emit straight polylines & cubic Beziers for bridges
     let lineRun: Array<{ x: number; y: number }> = [];
     const flushLineRun = () => {
       if (lineRun.length >= 2) drawPolyline(lineRun);
@@ -439,8 +438,7 @@ export function generateVectorEmf(diagram: DfdDiagram, edges: RoutedEdge[]): Uin
     });
     flushLineRun();
 
-    // Vector Arrowhead Polygon
-    const size = 7.5;
+    const size = 8.5;
     const tipX = edge.arrowTip.x;
     const tipY = edge.arrowTip.y;
     const a1 = edge.arrowAngleRad + Math.PI * 0.84;
@@ -453,11 +451,13 @@ export function generateVectorEmf(diagram: DfdDiagram, edges: RoutedEdge[]): Uin
       { x: tipX + Math.cos(a2) * size, y: tipY + Math.sin(a2) * size },
     ]);
 
-    // Label
     selectObj(labelFont);
     setTextColor('#0F172A');
     setTextAlign(TA_CENTER | TA_BASELINE | TA_RTLREADING);
-    drawText(edge.flow.label, edge.labelPosition.x, edge.labelPosition.y, true);
+    const lblLines = wrapTextLines(edge.flow.label, 24);
+    const lblLineH = (baseFontPx / S) * 0.85 * 1.25;
+    const lblStartY = edge.labelPosition.y - ((lblLines.length - 1) * lblLineH) / 2 + 3;
+    lblLines.forEach((ln, li) => drawText(ln, edge.labelPosition.x, lblStartY + li * lblLineH, true));
   });
 
   // 5. Nodes (Processes, Data Stores, External Entities)
