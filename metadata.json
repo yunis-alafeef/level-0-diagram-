@@ -1,0 +1,6 @@
+{
+  "name": "مُهندس مخططات DFD العمودية",
+  "description": "منصة هندسية أكاديمية لتحليل مخططات تدفق البيانات (DFD) وإعادة بنائها عمودياً لورق A4 مع معالجة تقاطعات الأسهم بالأقواس والتصدير إلى SVG وEMF وWord.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
