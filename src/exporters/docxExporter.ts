@@ -97,7 +97,8 @@ function buildEditableNodeShapes(
     const headerH = toEmu(headerUnits);
     const bodyH = h - headerH;
     const idBox = nextId();
-    const idHdr = nextId();
+    const idHdrBg = nextId();
+    const idHdrTxt = nextId();
     const idBodyTxt = nextId();
     const titleLines = wrapLabelLines(node.title, 24);
 
@@ -114,12 +115,23 @@ function buildEditableNodeShapes(
         <wps:bodyPr/>
       </wps:wsp>
       <wps:wsp>
-        <wps:cNvPr id="${idHdr}" name="ProcessHeader_${escXml(node.code)}"/>
+        <wps:cNvPr id="${idHdrBg}" name="ProcessHeaderBg_${escXml(node.code)}"/>
         <wps:cNvSpPr/>
         <wps:spPr>
           <a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${headerH}"/></a:xfrm>
-          <a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 12000"/></a:avLst></a:prstGeom>
+          <a:prstGeom prst="round2SameRect"><a:avLst><a:gd name="adj1" fmla="val 25000"/><a:gd name="adj2" fmla="val 0"/></a:avLst></a:prstGeom>
           <a:solidFill><a:srgbClr val="142E54"/></a:solidFill>
+          <a:ln><a:noFill/></a:ln>
+        </wps:spPr>
+        <wps:bodyPr/>
+      </wps:wsp>
+      <wps:wsp>
+        <wps:cNvPr id="${idHdrTxt}" name="ProcessHeaderCode_${escXml(node.code)}"/>
+        <wps:cNvSpPr/>
+        <wps:spPr>
+          <a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${headerH}"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+          <a:noFill/>
           <a:ln><a:noFill/></a:ln>
         </wps:spPr>
         <wps:txbx>
@@ -127,7 +139,7 @@ function buildEditableNodeShapes(
             ${buildRtlParagraphs([node.code], 'Consolas', 15, 'FFFFFF', true, false, 175)}
           </w:txbxContent>
         </wps:txbx>
-        <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+        <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
       </wps:wsp>
       <wps:wsp>
         <wps:cNvPr id="${idBodyTxt}" name="ProcessTitle_${escXml(node.code)}"/>
@@ -151,7 +163,8 @@ function buildEditableNodeShapes(
     const idUnits = 34;
     const idW = toEmu(idUnits);
     const idBox = nextId();
-    const idCode = nextId();
+    const idCodeBg = nextId();
+    const idCodeTxt = nextId();
     const idTxt = nextId();
     const titleLines = wrapLabelLines(node.title, 18);
 
@@ -168,7 +181,7 @@ function buildEditableNodeShapes(
         <wps:bodyPr/>
       </wps:wsp>
       <wps:wsp>
-        <wps:cNvPr id="${idCode}" name="DataStoreCode_${escXml(node.code)}"/>
+        <wps:cNvPr id="${idCodeBg}" name="DataStoreCodeBg_${escXml(node.code)}"/>
         <wps:cNvSpPr/>
         <wps:spPr>
           <a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${idW}" cy="${h}"/></a:xfrm>
@@ -176,12 +189,23 @@ function buildEditableNodeShapes(
           <a:solidFill><a:srgbClr val="0D6E6E"/></a:solidFill>
           <a:ln><a:noFill/></a:ln>
         </wps:spPr>
+        <wps:bodyPr/>
+      </wps:wsp>
+      <wps:wsp>
+        <wps:cNvPr id="${idCodeTxt}" name="DataStoreCode_${escXml(node.code)}"/>
+        <wps:cNvSpPr/>
+        <wps:spPr>
+          <a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${idW}" cy="${h}"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+          <a:noFill/>
+          <a:ln><a:noFill/></a:ln>
+        </wps:spPr>
         <wps:txbx>
           <w:txbxContent>
             ${buildRtlParagraphs([node.code], 'Consolas', 15, 'FFFFFF', true, false, 175)}
           </w:txbxContent>
         </wps:txbx>
-        <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+        <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
       </wps:wsp>
       <wps:wsp>
         <wps:cNvPr id="${idTxt}" name="DataStoreTitle_${escXml(node.code)}"/>
@@ -471,7 +495,7 @@ export async function generateEditableDocx(
           ${buildRtlParagraphs(['منطقة العمليات المركزية (1.0 – 7.0)'], fontFamily, 14, '1E3A8A', true, true, 175, 'right')}
         </w:txbxContent>
       </wps:txbx>
-      <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+      <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
     </wps:wsp>`
     : '';
 
@@ -533,7 +557,7 @@ export async function generateEditableDocx(
       <wps:txbx>
         <w:txbxContent>${buildRtlParagraphs(['كيان خارجي'], fontFamily, 14, '1E293B', true, true, 165, 'right')}</w:txbxContent>
       </wps:txbx>
-      <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+      <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
     </wps:wsp>
     <wps:wsp>
       <wps:cNvPr id="${nextId()}" name="LegendProcIcon"/>
@@ -569,7 +593,7 @@ export async function generateEditableDocx(
       <wps:txbx>
         <w:txbxContent>${buildRtlParagraphs(['عملية رئيسية'], fontFamily, 14, '1E293B', true, true, 165, 'right')}</w:txbxContent>
       </wps:txbx>
-      <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+      <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
     </wps:wsp>
     <wps:wsp>
       <wps:cNvPr id="${nextId()}" name="LegendStoreIcon"/>
@@ -605,7 +629,7 @@ export async function generateEditableDocx(
       <wps:txbx>
         <w:txbxContent>${buildRtlParagraphs(['مخزن بيانات'], fontFamily, 14, '1E293B', true, true, 165, 'right')}</w:txbxContent>
       </wps:txbx>
-      <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+      <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
     </wps:wsp>
     <wps:wsp>
       <wps:cNvPr id="${nextId()}" name="LegendDirectArrow"/>
@@ -633,7 +657,7 @@ export async function generateEditableDocx(
       <wps:txbx>
         <w:txbxContent>${buildRtlParagraphs(['تدفق مباشر'], fontFamily, 14, '1E293B', true, true, 165, 'right')}</w:txbxContent>
       </wps:txbx>
-      <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+      <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
     </wps:wsp>
     <wps:wsp>
       <wps:cNvPr id="${nextId()}" name="LegendRefArrow"/>
@@ -661,7 +685,7 @@ export async function generateEditableDocx(
       <wps:txbx>
         <w:txbxContent>${buildRtlParagraphs(['قراءة مرجعية'], fontFamily, 14, '1E293B', true, true, 165, 'right')}</w:txbxContent>
       </wps:txbx>
-      <wps:bodyPr rot="0" vert="horz" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
+      <wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"/>
     </wps:wsp>`;
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

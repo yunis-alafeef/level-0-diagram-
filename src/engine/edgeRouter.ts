@@ -461,7 +461,12 @@ function solveForceFreeLabelPositions(
       const isH = Math.abs(a.y - b.y) < 2;
       const isV = Math.abs(a.x - b.x) < 2;
 
-      const ts = len > 180 ? [0.5, 0.32, 0.68, 0.2, 0.8] : len > 80 ? [0.5, 0.32, 0.68] : [0.5];
+      const ts =
+        len > 180
+          ? [0.5, 0.36, 0.64, 0.22, 0.78]
+          : len > 100
+            ? [0.5, 0.41, 0.59, 0.32, 0.68]
+            : [0.5];
 
       ts.forEach((t) => {
         const px = a.x + (b.x - a.x) * t;
@@ -625,8 +630,44 @@ export function routeAllEdges(diagram: DfdDiagram): {
     const sides = flowSides.get(flow.id);
     if (!src || !tgt || !sides) return;
 
-    const sFrac = portFractionMap.get(`${flow.id}:s`) ?? 0.5;
-    const tFrac = portFractionMap.get(`${flow.id}:t`) ?? 0.5;
+    let sFrac = portFractionMap.get(`${flow.id}:s`) ?? 0.5;
+    let tFrac = portFractionMap.get(`${flow.id}:t`) ?? 0.5;
+
+    // For adjacent same-row Process <-> DataStore flows, softly align the DataStore's port
+    // when it has <= 2 ports on that side so the line runs cleanly horizontal without a zig-zag.
+    if (
+      ((src.kind === 'process' && tgt.kind === 'datastore') ||
+        (src.kind === 'datastore' && tgt.kind === 'process')) &&
+      (sides.sSide === 'left' || sides.sSide === 'right') &&
+      Math.abs(getCenter(src).y - getCenter(tgt).y) < 40
+    ) {
+      const sBucket = sideBuckets.get(`${src.id}:${sides.sSide}`) ?? [];
+      const tBucket = sideBuckets.get(`${tgt.id}:${sides.tSide}`) ?? [];
+      if (tgt.kind === 'datastore' && tBucket.length <= 2) {
+        const py = src.y + src.height * sFrac;
+        const desiredT = (py - tgt.y) / tgt.height;
+        if (desiredT >= 0.2 && desiredT <= 0.8) {
+          const conflict = tBucket.some(
+            (b) =>
+              b.flowId !== flow.id &&
+              Math.abs((portFractionMap.get(`${b.flowId}:${b.isSource ? 's' : 't'}`) ?? 0.5) - desiredT) < 0.22
+          );
+          if (!conflict) tFrac = desiredT;
+        }
+      } else if (src.kind === 'datastore' && sBucket.length <= 2) {
+        const py = tgt.y + tgt.height * tFrac;
+        const desiredS = (py - src.y) / src.height;
+        if (desiredS >= 0.2 && desiredS <= 0.8) {
+          const conflict = sBucket.some(
+            (b) =>
+              b.flowId !== flow.id &&
+              Math.abs((portFractionMap.get(`${b.flowId}:${b.isSource ? 's' : 't'}`) ?? 0.5) - desiredS) < 0.22
+          );
+          if (!conflict) sFrac = desiredS;
+        }
+      }
+    }
+
     const pStart = getPortPoint(src, sides.sSide, sFrac);
     const pEnd = getPortPoint(tgt, sides.tSide, tFrac);
 
